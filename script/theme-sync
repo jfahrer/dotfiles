@@ -1,0 +1,20 @@
+#!/bin/bash
+# Install the login agent that keeps the theme in sync with macOS light/dark mode:
+# dark-notify runs `~/bin/theme sync` whenever macOS switches (and once at login),
+# which updates nvim, opencode, codex and the other tools. Safe to run again.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+label=local.theme-sync
+plist="$HOME/Library/LaunchAgents/$label.plist"
+
+command -v dark-notify >/dev/null || brew install cormacrelf/tap/dark-notify
+bin="$(command -v dark-notify)"
+
+mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+sed -e "s|__HOME__|$HOME|g" -e "s|/opt/homebrew/bin/dark-notify|$bin|" \
+  "launchd/$label.plist" > "$plist"
+
+launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$plist"
+echo "Installed $label ($plist)"

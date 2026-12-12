@@ -6,3 +6,5 @@ cd "$(dirname $0)/.." > /dev/null
 export RCRC=$(pwd)/rcrc
 
 rcup -vf
+
+"$(pwd)/script/theme-sync"
