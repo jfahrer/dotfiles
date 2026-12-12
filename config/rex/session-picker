@@ -1,0 +1,45 @@
+#!/bin/bash
+# Pick a directory in $WS or ~ with fzf, then switch Rex to the session named after it,
+# creating the session there if needed (like the old tmux prefix K with `tat`).
+# Started by cmd+j (init.lua) in a floating terminal, which closes when this exits.
+# Showing the session in the app needs Remote Control (Rex Settings > General).
+set -euo pipefail
+
+REX="${REX_BIN_DIR:+$REX_BIN_DIR/}rex"
+
+dir="$(
+  { [ -n "${WS:-}" ] && find "$WS" -mindepth 1 -maxdepth 1 -type d
+    find "$HOME" -mindepth 1 -maxdepth 1 -type d; } 2>/dev/null |
+    sed "s|^$HOME|~|" | fzf --reverse --prompt 'session> ' | sed "s|^~|$HOME|"
+)" || exit 0
+[ -n "$dir" ] || exit 0
+
+# Find the session by name, or create it in the directory; prints its ID.
+sid="$("$REX" do -e '
+  local dir = rex.args.dir
+  local name = (dir:match("([^/]+)/*$") or dir):gsub("%.", "-")
+  local list = rex.call("session.list", {})
+  for _, s in ipairs(list and list.sessions or {}) do
+    if s.label == name then return s.session_id end
+  end
+  local created, err = rex.call("session.create", {
+    label = name,
+    initial_windows = { { layout = { block = {
+      flavor = "com.superlogical.terminal.shell", options = { cwd = dir },
+    } } } },
+  })
+  if not created then error(err, 0) end
+  return created.session_id
+' --args "{\"dir\":\"$(printf '%s' "$dir" | sed 's/[\\"]/\\&/g')\"}" | tr -d '"')"
+
+app="$("$REX" do -e '
+  for _, c in ipairs(rex.call("client.list", {}).clients or {}) do
+    if c.info and c.info.kind == "app" then return c.client_id end
+  end
+' | tr -d '"')"
+
+if ! "$REX" -C "$app" do session.select session_id="$sid" >/dev/null 2>&1; then
+  echo "Created/found session, but Rex wouldn't switch to it."
+  echo "Turn on Remote Control in Rex Settings > General."
+  read -r -n 1 -p "Press any key to close."
+fi
