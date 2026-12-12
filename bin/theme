@@ -35,18 +35,21 @@ variant_for_mode() {
   fi
 }
 
+# The mode follows macOS's appearance (System Settings > Appearance).
 current_mode() {
-  local mode
-
-  if [ -f "$STATE_FILE" ]; then
-    mode="$(tr -d '[:space:]' <"$STATE_FILE")"
-    if mode="$(normalize_mode "$mode" 2>/dev/null)"; then
-      printf '%s\n' "$mode"
-      return
-    fi
+  if defaults read -g AppleInterfaceStyle 2>/dev/null | grep -qi dark; then
+    printf 'dark\n'
+  else
+    printf 'light\n'
   fi
+}
 
-  printf 'dark\n'
+# Switch macOS itself; dark-notify then runs "theme sync" to update the tools.
+set_macos_mode() {
+  local dark=false
+
+  [ "$1" = "dark" ] && dark=true
+  osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $dark" >/dev/null
 }
 
 write_ghostty_theme() {
@@ -171,7 +174,23 @@ sync_tmux() {
   tmux refresh-client -S >/dev/null 2>&1 || true
 }
 
-set_mode() {
+# Tell every running Neovim to re-read the mode (user.theme.sync in the nvim config).
+# Each call runs in the background so a busy Neovim can't hold up the toggle.
+sync_nvim() {
+  local tmp sock
+
+  command -v nvim >/dev/null 2>&1 || return 0
+  tmp="${TMPDIR:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || true)}"
+  for sock in "${tmp%/}/nvim.$(id -un)"/*/nvim.*.0; do
+    [ -S "$sock" ] || continue
+    nvim --server "$sock" --remote-expr \
+      'luaeval("pcall(function() require(\"user.theme\").sync() end) and 1 or 0")' \
+      </dev/null >/dev/null 2>&1 &
+  done
+}
+
+# Update every tool to the given mode, without touching macOS.
+apply_mode() {
   local mode="$1"
 
   mode="$(normalize_mode "$mode")"
@@ -181,7 +200,18 @@ set_mode() {
   write_ghostty_theme "$(ghostty_theme_name "$mode")"
   reload_ghostty
   sync_tmux "$mode"
+  sync_nvim
   printf '%s\n' "$mode"
+}
+
+# Switch macOS and update the tools right away (dark-notify's sync then finds
+# them already up to date).
+set_mode() {
+  local mode
+
+  mode="$(normalize_mode "$1")"
+  set_macos_mode "$mode"
+  apply_mode "$mode"
 }
 
 toggle_mode() {
@@ -207,12 +237,16 @@ light | dark)
 toggle)
   toggle_mode
   ;;
+sync)
+  # Called by dark-notify as "theme sync light|dark"; with no mode, read macOS.
+  apply_mode "${2:-$(current_mode)}"
+  ;;
 init-tmux | sync-tmux)
   mode="$(current_mode)"
   sync_tmux "$mode"
   ;;
 *)
-  printf 'usage: %s [current|variant|light|dark|toggle|init-tmux|sync-tmux]\n' "${0##*/}" >&2
+  printf 'usage: %s [current|variant|light|dark|toggle|sync [light|dark]|init-tmux|sync-tmux]\n' "${0##*/}" >&2
   exit 1
   ;;
 esac
