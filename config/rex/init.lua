@@ -56,20 +56,60 @@ rex.bind("ctrl+space>l", "tab_last_in_session")
 rex.bind("ctrl+space>ctrl+l", "tab_last_in_session")
 
 -- Panes.
+--
+--   cmd+enter         split, down first (right once the pane is very wide)
+--   cmd+i             split down
+--   cmd+shift+i       open the runner (a shell along the bottom of the tab) or focus it
+--   cmd+o             split right
+--   cmd+shift+o       rotate the split (stacked <-> side by side)
+--   cmd+'             runner, zoomed; from the zoomed runner, back to the previous pane
+--   ctrl+h/j/k/l      focus (with memory, no wrapping; passes through to nvim)
+--   cmd+shift+h/j/k/l move the pane
+--   alt+h/j/k/l       resize (passes through to nvim)
+--   cmd+b             move the pane to a new tab (tmux break-pane)
 
--- ~/.tmux.conf:47-50 splits
-rex.bind("ctrl+space>n", "pane.split", { direction = "down" })
-rex.bind("ctrl+space>ctrl+n", "pane.split", { direction = "down" })
-rex.bind("ctrl+space>v", "pane.split", { direction = "right" })
-rex.bind("ctrl+space>ctrl+v", "pane.split", { direction = "right" })
+-- Splitting.
+rex.action({
+	name = "pane_split_smart",
+	title = "Split Pane (Down First)",
+	run = function(ctx, args)
+		panes.split_smart(ctx, 2) -- right only when more than 2x as wide as tall
+	end,
+})
+rex.action({
+	name = "runner_open",
+	title = "Open Runner",
+	run = function(ctx, args)
+		panes.runner_open(ctx)
+	end,
+})
+rex.action({
+	name = "runner_toggle",
+	title = "Focus Runner",
+	run = function(ctx, args)
+		panes.runner_toggle(ctx)
+	end,
+})
+rex.bind("cmd+enter", "pane_split_smart") -- replaces Rex's Best Fit (right first)
+rex.bind("cmd+i", "pane.split", { direction = "down" })
+rex.bind("cmd+shift+i", "runner_open")
+rex.bind("cmd+o", "pane.split", { direction = "right" })
 
--- ~/.tmux.conf:87 break-pane -d
-rex.bind("ctrl+space>b", "pane.move_to_new_tab")
+rex.action({
+	name = "pane_rotate",
+	title = "Rotate Split",
+	run = function(ctx, args)
+		return { rotated = panes.rotate() }
+	end,
+})
+rex.bind("cmd+shift+o", "pane_rotate")
 
--- ~/.tmux.conf:112-124 smart-splits: ctrl+h/j/k/l focus (with memory, no wrapping) and
--- alt+h/j/k/l resize, no prefix. When nvim is the focused program the keys go to nvim,
--- and smart-splits.nvim hands them back at the edge of nvim's own windows through the
--- pane_focus / pane_resize_border actions (~/.config/nvim/lua/smart-splits/mux/rex.lua).
+rex.bind("cmd+'", "runner_toggle")
+
+-- Focus, move, resize (~/.tmux.conf:112-124 smart-splits, no prefix). When nvim is the
+-- focused program, ctrl/alt+h/j/k/l go to nvim, and smart-splits.nvim hands them back
+-- at the edge of nvim's own windows through the pane_focus / pane_resize_border
+-- actions below (~/.config/nvim/lua/smart-splits/mux/rex.lua).
 local DIRS = { h = "left", j = "down", k = "up", l = "right" }
 for key, dir in pairs(DIRS) do
 	rex.bind("ctrl+" .. key, function(ctx, ev)
@@ -79,6 +119,7 @@ for key, dir in pairs(DIRS) do
 		panes.focus(dir)
 		return true
 	end)
+	rex.bind("cmd+shift+" .. key, "pane.move." .. dir)
 	rex.bind("alt+" .. key, function(ctx, ev)
 		if panes.nvim_focused(ctx) then
 			return false
@@ -86,9 +127,10 @@ for key, dir in pairs(DIRS) do
 		panes.resize(dir, 0.05)
 		return true
 	end)
-	-- ctrl+shift+h/j/k/l: move the focused pane.
-	rex.bind("ctrl+shift+" .. key, "pane.move." .. dir)
 end
+
+-- ~/.tmux.conf:87 break-pane -d
+rex.bind("cmd+b", "pane.move_to_new_tab")
 
 rex.action({
 	name = "pane_focus",
@@ -106,6 +148,18 @@ rex.action({
 		return { resized = panes.resize(args.direction, args.step or 0.05) }
 	end,
 })
+
+-- cmd+f: copy mode with a search prompt, searching up from the bottom (like tmux's
+-- prefix [ then ?). n / N repeat the search up / down. Replaces Rex's Find… bar.
+rex.action({
+	name = "copy_mode_search",
+	title = "Search in Copy Mode",
+	run = function(ctx, args)
+		rex.client.queue("pane.copy_mode.enter")
+		rex.client.queue("pane.copy_mode.search", { direction = "backward" })
+	end,
+})
+rex.bind("cmd+f", "copy_mode_search")
 
 -- Theme: same as ~/bin/tt (lib/theme.lua).
 rex.action({

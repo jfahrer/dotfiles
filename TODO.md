@@ -1,8 +1,20 @@
 # TODO
+- [ ] dev: move dev tooling to mise
+  - [ ] coding harnesses
+  - [ ] cli tools
+  - [ ] leaf
+- [ ] dev: setup docker sandboxes
+  - [ ] What do I need permanent storage for?
+  - [ ] Rex integration (including skills and hooks)
+  - [ ] Session history
+  - [ ] Dotfile mounts
+- [ ] dev: setup leaf for agent interactions (https://leaf.dipxsy.app/)
+  - [ ] Markdown rendering
+  - [ ] Excalidraws
+- [ ] dev: cli for system management
+- [ ] rex: Agent board - seeing all my agents at a glance
+- [ ] nvim: review flow
+- [ ] repo: Update readme with rex bindings
 - [ ] repo: Update readme to include local overwrite files
-- [ ] tmux: Cycle through panes with zoom enabled
-- [ ] nvim: End zoom when navigating to another pane
-- [ ] nvim: reload file when changed externally
-- [ ] tmux: Enable copying in vim in tmux over ssh
 - [ ] bash: Bash delete end of line not working (stty -a)
 - [ ] bash: Update bash_it_profile to something non wanelo
